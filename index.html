@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ranz Cloud - Auto Deploy</title>
+    <style>
+        body {
+            background-color: #0d1117;
+            color: #c9d1d9;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .container {
+            width: 90%;
+            max-width: 500px;
+            background: #161b22;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            text-align: center;
+            box-sizing: border-box;
+        }
+        .banner {
+            width: 100%;
+            aspect-ratio: 16/9;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            /* Proteksi anti-download & anti-drag */
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            background: #0d1117;
+            color: #fff;
+            box-sizing: border-box;
+        }
+        button {
+            background: #238636;
+            cursor: pointer;
+            font-weight: bold;
+            border: none;
+        }
+        button:hover { background: #2ea043; }
+        button:disabled { background: #35414f; cursor: not-allowed; }
+        .footer {
+            margin-top: 15px;
+            font-size: 12px;
+            color: #8b949e;
+        }
+        #resultBox {
+            margin-top: 15px;
+            padding: 10px;
+            background: #1f6feb33;
+            border: 1px solid #1f6feb;
+            border-radius: 6px;
+            display: none;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Banner Gojo Satoru 16:9 (Protected) -->
+        <img 
+            src="https://i.pinimg.com/736x/cb/f4/bf/cbf4bf14c4c235651ec373bf0c23e803.jpg" 
+            alt="Gojo Satoru Banner" 
+            class="banner" 
+            oncontextmenu="return false;">
+
+        <h2>Auto-Deploy</h2>
+        
+        <input type="text" id="siteName" placeholder="Nama Subdomain (cth: web-ranz)">
+        <input type="file" id="htmlFileInput" accept=".html">
+        
+        <button id="deployBtn" onclick="processDeploy()">Deploy</button>
+
+        <div id="resultBox">
+            <p>Berhasil! Website lu bisa diakses di:</p>
+            <a id="resultLink" href="#" target="_blank" style="color: #58a6ff;"></a>
+        </div>
+
+        <div class="footer">Powered By Ranz Cloud</div>
+    </div>
+
+    <script>
+        // MASUKKAN TOKEN NETLIFY BARU LU DI SINI
+        const NETLIFY_TOKEN = "GANTI_DENGAN_TOKEN_BARU_LU";
+
+        const deployBtn = document.getElementById('deployBtn');
+        const htmlFileInput = document.getElementById('htmlFileInput');
+        const resultBox = document.getElementById('resultBox');
+        const resultLink = document.getElementById('resultLink');
+
+        async function processDeploy() {
+            const siteNameInput = document.getElementById('siteName').value.trim();
+            const file = htmlFileInput.files[0];
+
+            if (!siteNameInput || !file) {
+                alert('Harap isi nama website dan pilih file HTML!');
+                return;
+            }
+
+            if (file.name.toLowerCase() !== 'index.html') {
+                alert('Nama file wajib index.html!');
+                return;
+            }
+
+            if (!NETLIFY_TOKEN || NETLIFY_TOKEN.includes("TOKEN_BARU")) {
+                alert('Token Netlify belum diatur dengan benar di dalam kode!');
+                return;
+            }
+
+            deployBtn.disabled = true;
+            deployBtn.textContent = 'Sedang Memproses...';
+            resultBox.style.display = 'none';
+
+            try {
+                const cleanSiteName = siteNameInput.toLowerCase().replace(/[^a-z0-9-]/g, '');
+                const fileContent = await file.text();
+
+                // 1. Buat site baru di Netlify
+                const createSiteRes = await fetch('https://api.netlify.com/api/v1/sites', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${NETLIFY_TOKEN}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ name: cleanSiteName })
+                });
+
+                const siteData = await createSiteRes.json();
+                
+                if (!createSiteRes.ok) {
+                    throw new Error(siteData.message || 'Gagal membuat situs. Nama mungkin sudah dipakai.');
+                }
+
+                const siteId = siteData.site_id;
+
+                // 2. Upload file index.html
+                const uploadRes = await fetch(`https://api.netlify.com/api/v1/sites/${siteId}/files/index.html`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${NETLIFY_TOKEN}`,
+                        'Content-Type': 'text/html'
+                    },
+                    body: fileContent
+                });
+
+                if (!uploadRes.ok) {
+                    throw new Error('Gagal mengunggah file index.html ke Netlify.');
+                }
+
+                const finalUrl = siteData.ssl_url || siteData.url;
+
+                // 3. Tampilkan hasil
+                resultLink.href = finalUrl;
+                resultLink.textContent = finalUrl;
+                resultBox.style.display = 'block';
+
+            } catch (error) {
+                alert('Error: ' + error.message);
+            } finally {
+                deployBtn.disabled = false;
+                deployBtn.textContent = 'Deploy';
+            }
+        }
+    </script>
+</body>
+</html>
